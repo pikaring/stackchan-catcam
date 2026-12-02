@@ -41,12 +41,15 @@ static const int QUIET_END_HOUR = 6;
 static const bool ENABLE_CENTERING = true;
 static const float CAT_HINT_SCORE = 0.3f;      // これ以上なら「猫が少し写っている」とみなして向ける (送信対象は Worker の 0.6 以上)
 // 猫がいないときに見る向き {ヨー, ピッチ} (0.1度単位、この順に回る)。
-// 正面 → 右 → 斜め右上 → 上 → 斜め左上 → 左。猫は部屋の右上にいることが多い
+// 画角 60° に対して 50° おきに重ねて撮り、ホームから左右 100° まで見る (カメラの向きを変えても探せるように、2026-12-02)。
+// 正面 → 右 → 右端 → 右端の上 → 右上 → 上 → 左上 → 左端の上 → 左端 → 左。
+// 動かすのはヨーかピッチの片方ずつ。猫は部屋の右上にいることが多い
 struct HeadPos {
   int yaw;
   int pitch;
 };
-static const HeadPos SEARCH_POSITIONS[] = {{0, 0}, {450, 0}, {450, 250}, {0, 250}, {-450, 250}, {-450, 0}};
+static const HeadPos SEARCH_POSITIONS[] = {{0, 0},     {500, 0},    {1000, 0},    {1000, 250}, {500, 250},
+                                           {0, 250},   {-500, 250}, {-1000, 250}, {-1000, 0},  {-500, 0}};
 static const int MAX_AIM_STEPS = 2;            // 中央に合わせ直す回数の上限 (端に少し写った猫は1回では中央に来ない)
 static const int MOVE_SPEED = 300;             // 0-1000。ゆっくり動かして音と猫への刺激を抑える
 static const float CAMERA_HFOV_DEG = 60.0f;    // カメラの水平画角 (仮の値。実機で合わせる)
@@ -54,7 +57,7 @@ static const float CAMERA_VFOV_DEG = 45.0f;    // カメラの垂直画角 (水�
 static const int YAW_SIGN = 1;                 // ヨー角を増やすと画像の右側を向く (実機で確認済み)
 static const int PITCH_SIGN = 1;               // ピッチ角を増やすと画像の上側を向く (実機で確認済み)
 static const float CENTER_DEADBAND = 0.08f;    // 中央からのずれがこれ未満なら動かさない (画像幅に対する割合)
-static const int MAX_CENTER_YAW = 600;         // ホームから動かす上限 (0.1度単位)
+static const int MAX_CENTER_YAW = 1100;        // ホームから動かす上限 (0.1度単位)。探す向きの端 (±100°) に写った猫を中央に合わせられる広さ
 static const int MAX_PITCH = 400;              // ピッチを上げる上限 (0.1度単位)。下はホーム (0) まで
 static const uint32_t MOVE_TIMEOUT_MS = 8000;
 static const uint32_t MOTION_SETTLE_MS = 2000;  // 首を動かした後、自動露出が落ち着くまで動体検知を止める
