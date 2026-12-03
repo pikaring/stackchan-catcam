@@ -34,7 +34,9 @@ const PHOTO_CHECK_PROMPT =
   "Ignore pictures of people on posters, boxes, or screens. " +
   "2) Is a real cat clearly visible? Plush toys and pictures of cats do not count. " +
   'Reply with only JSON: {"person": true or false, "cat": true or false}.';
-const PHOTO_CHECKS_PER_SLOT = 3; // 1区間で Haiku に聞く写真の上限 (猫スコアの高い順)
+// 1区間で Haiku に聞く写真の上限 (猫スコアの高い順)。3枚だと、猫スコアの高い誤検知やぶれた写真に押し出されて、
+// Haiku が猫ありと答えた寝ている猫の写真まで届かなかった (2026-12-03)
+const PHOTO_CHECKS_PER_SLOT = 5;
 // 18:05 は区間に分けず、その日いちばんよく撮れた写真を送る (2026-11-11 ユーザー判断)。
 // PHOTO_CHECK_PROMPT の2問に、写りの点 (1〜10) を足して Haiku に聞く
 const PHOTO_RATE_PROMPT =
