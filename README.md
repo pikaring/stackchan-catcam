@@ -76,6 +76,7 @@ Stack-chan --HTTPS POST--> Cloudflare Worker --> R2 (写真保存)
   1日2通（月60通ほど）なので、家族への送信と合わせても無料枠（月200通）に収まる。
   時刻を待たずに試すには `curl -X POST -H "Authorization: Bearer $UPLOAD_TOKEN" https://<worker-url>/owner-report`。
   期間を決めて試すには `/owner-report?from=2026-11-25/120000&to=2026-11-26/120000`（JST、`from` < `to`）。
+  `&dry=1` を付けると LINE へは送らず、選んだ写真と Haiku に確かめた全部の答え（`checked`）を JSON で返す。写真が少ない理由を調べるとき用。
 
 ## 1. Worker (クラウド側)
 

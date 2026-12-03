@@ -645,7 +645,8 @@ export function ownerReportRange(now = new Date()) {
 
 // 試し送りでは、期間を from / to (JST の "2026-11-25/120000" の形) で指定できる。省略すると、時刻に応じた期間
 const RANGE_KEY = /^\d{4}-\d{2}-\d{2}\/\d{6}$/;
-async function sendOwnerReport(env, now = new Date(), range = null) {
+// dry なら LINE へは送らず、選んだ写真と、Haiku に確かめた全部の答えを返す (写真が少ない理由を調べるため)
+async function sendOwnerReport(env, now = new Date(), range = null, dry = false) {
   if (!env.LINE_OWNER_ID) return { sent: 0, reason: "LINE_OWNER_ID is not set" };
   const { title, dates, fromKey } = range
     ? { title: "試し送り", dates: [...new Set([range.from.slice(0, 10), range.to.slice(0, 10)])], fromKey: range.from }
@@ -657,7 +658,18 @@ async function sendOwnerReport(env, now = new Date(), range = null) {
   }
   objects = objects.filter((o) => o.key.slice("photos/".length) >= fromKey && (!range || o.key.slice("photos/".length) <= range.to));
   // 写りの点は使わないが、気分を添えるため、18:05 と同じ採点の質問で確かめる
-  const picks = await pickCheckedPhotos(objects, (key) => ratePhoto(env, key, false), DIGEST_PHOTO_COUNT, false);
+  const checked = [];
+  const picks = await pickCheckedPhotos(
+    objects,
+    async (key) => {
+      const r = await ratePhoto(env, key, false);
+      checked.push({ key: key.slice("photos/".length), ...(r ?? { ok: null }) });
+      return r;
+    },
+    DIGEST_PHOTO_COUNT,
+    false,
+  );
+  if (dry) return { dry: true, photos: objects.length, picked: picks.map((o) => o.key.slice("photos/".length)), checked };
   if (picks.length === 0) {
     const last = objects.map((o) => o.key).sort().pop();
     const text = last
@@ -694,7 +706,7 @@ export default {
       if ((from || to) && !(RANGE_KEY.test(from || "") && RANGE_KEY.test(to || "") && from < to)) {
         return new Response("from and to must be like 2026-11-25/120000, from < to", { status: 400 });
       }
-      return Response.json(await sendOwnerReport(env, new Date(), from ? { from, to } : null));
+      return Response.json(await sendOwnerReport(env, new Date(), from ? { from, to } : null, url.searchParams.get("dry") === "1"));
     }
     return new Response("not found", { status: 404 });
   },
