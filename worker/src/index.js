@@ -424,8 +424,21 @@ export function pickPhotos(objects, count = DIGEST_PHOTO_COUNT, threshold = CAT_
   return picks;
 }
 
-function catPhotos(objects, threshold = CAT_SCORE_THRESHOLD) {
-  return objects.filter((o) => catScoreOf(o) >= threshold).sort((a, b) => (a.key < b.key ? -1 : 1));
+// Haiku が「猫あり」と答えた写真か (R2 のメタデータ vision。首の向きを決めるときに聞く)
+export function visionSaysCat(object) {
+  return object.customMetadata?.vision === "cat";
+}
+
+// 候補にする猫スコア。withVision なら、Haiku が猫ありと答えた写真は、物体検出が低くても足切りの値として扱う。
+// 丸くなって寝ている猫は物体検出が苦手で、いちばんよく撮れた写真 (物体検出 0.185) が候補から外れたため (2026-12-03)。
+// 見間違いもあるので、Haiku で写真を確かめる選び方 (pickCheckedPhotos / pickBestPhotos) でだけ使う
+function candidateScore(object, withVision) {
+  const score = catScoreOf(object);
+  return withVision && visionSaysCat(object) ? Math.max(score, CAT_SCORE_THRESHOLD) : score;
+}
+
+function catPhotos(objects, threshold = CAT_SCORE_THRESHOLD, withVision = false) {
+  return objects.filter((o) => candidateScore(o, withVision) >= threshold).sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
 // 18:05 の写真選び。pickPhotos と同じ区間ごとに、猫スコアの高い順に Haiku に確かめ、
@@ -434,7 +447,7 @@ function catPhotos(objects, threshold = CAT_SCORE_THRESHOLD) {
 // check は (key) => true (送ってよい) / false / null (答えられない)。テストで差し替えられるよう引数にしている
 export async function pickCheckedPhotos(objects, check, count = DIGEST_PHOTO_COUNT, avoidPeople = true) {
   const fallback = pickPhotos(objects, count, CAT_SCORE_THRESHOLD, avoidPeople);
-  const cats = catPhotos(objects);
+  const cats = catPhotos(objects, CAT_SCORE_THRESHOLD, true);
   const slots = [];
   if (cats.length <= count) {
     for (const o of cats) slots.push([o]);
@@ -447,7 +460,7 @@ export async function pickCheckedPhotos(objects, check, count = DIGEST_PHOTO_COU
   for (const slot of slots) {
     const candidates = slot
       .filter((o) => !avoidPeople || !hasPerson(o))
-      .sort((a, b) => catScoreOf(b) - catScoreOf(a))
+      .sort((a, b) => candidateScore(b, true) - candidateScore(a, true))
       .slice(0, PHOTO_CHECKS_PER_SLOT);
     let chosen = null;
     for (const o of candidates) {
@@ -482,9 +495,9 @@ export async function pickBestPhotos(objects, rate, count = DIGEST_PHOTO_COUNT, 
   const fallback = pickPhotos(objects, count, CAT_SCORE_THRESHOLD, avoidPeople);
   const perHour = new Map();
   const candidates = [];
-  for (const o of catPhotos(objects)
+  for (const o of catPhotos(objects, CAT_SCORE_THRESHOLD, true)
     .filter((o) => !avoidPeople || !hasPerson(o))
-    .sort((a, b) => catScoreOf(b) - catScoreOf(a))) {
+    .sort((a, b) => candidateScore(b, true) - candidateScore(a, true))) {
     const hour = o.key.slice(7, 20); // 日付/時
     if ((perHour.get(hour) ?? 0) >= RATE_CANDIDATES_PER_HOUR) continue;
     perHour.set(hour, (perHour.get(hour) ?? 0) + 1);
