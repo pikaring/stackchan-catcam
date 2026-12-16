@@ -156,6 +156,9 @@ pio device monitor
 
 - 夜間停止の時間 → `QUIET_START_HOUR` / `QUIET_END_HOUR`。送信時刻は `worker/wrangler.toml` の `crons`（UTC）
 - 猫探し・中央合わせ → `SEARCH_POSITIONS`（見て回る向き）、`CAT_HINT_SCORE`、`CAMERA_HFOV_DEG`（水平画角、仮に60°）、`CAMERA_VFOV_DEG`（垂直画角、仮に45°）、`CENTER_DEADBAND`、`MAX_AIM_STEPS`、`MAX_CENTER_YAW`、`MAX_PITCH`、`MOVE_SPEED`。止めるなら `ENABLE_CENTERING = false`
+- 写真の読み取り（猫の確認・気分・今していること）のモデル → `worker/src/index.js` の `RATE_MODEL`（既定は `claude-opus-5-5`、2026-12-16 から）。Workers の変数 `RATE_MODEL`（例: `claude-sonnet-5-5`）でも替えられる。
+  1日に多くても50回ほど（18:05 に最大12回、6:00 と 12:00 の持ち主向けに最大20回ずつ）なので、Opus 5.5 でも月数ドルから十数ドルほど。Opus 5.5 は思考を切れないため、`effort: "low"` にして、`max_tokens` は 2048 にしている。
+  首の向きを決める判定（`VISION_MODEL`）は、写真のたびに聞いて回数が多いので、`claude-haiku-5-5` のまま。
 - 猫の判定が厳しい/甘い → `worker/src/index.js` の `CAT_SCORE_THRESHOLD`（既定 0.6）
 - 猫が動いても反応しない → `CELL_DIFF_THRESHOLD` か `MOTION_RATIO` を下げる
 - 日差しや影で撮りすぎる → 上げる、または `MOTION_COOLDOWN_MS` を延ばす

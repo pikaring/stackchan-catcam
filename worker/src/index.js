@@ -12,7 +12,12 @@ const PERSON_SCORE_THRESHOLD = 0.6;
 // 首の向きを決めるための2つ目の判定 (Claude Haiku)。DETR は柵越しや影の猫を見落とすため。
 // 見間違いもあるので LINE の写真選びには使わず、首を向ける (aim) だけに使う。
 // Workers AI の LLM (Mistral / Llama 4 Scout) は猫のいない写真にも猫ありと答え、位置も当たらなかった (2026-10-27)
-const VISION_MODEL = "claude-haiku-5-5";
+const VISION_MODEL = "claude-haiku-5-5"; // 首の向きを決める判定 (写真のたびに聞くので、安いモデル)
+// 写真選び・気分・今していることの読み取り (1日に多くても50回ほど) は、読み取りの質を上げるため大きいモデルにする (2026-12-16)。
+// Workers の変数 RATE_MODEL で替えられる (例: claude-sonnet-5-5)。Opus 5.5 は思考を切れないので、effort を low にして使う
+const RATE_MODEL = "claude-opus-5-5";
+const RATE_TIMEOUT_MS = 40000;
+const RATE_MAX_TOKENS = 2048; // 思考も max_tokens に入るため、JSON の前に切れないよう余裕を持たせる
 const VISION_AIM_SCORE = 0.5; // LLM が猫ありと答えたときに返す aim (ファームの CAT_HINT_SCORE 以上)
 const VISION_KINDS = ["hourly", "search", "center"];  // 動体検知の写真には使わない (回数を抑える)
 const AIM_HINT_SCORE = 0.3;   // ファームの CAT_HINT_SCORE と揃える。DETR がこれ未満のときだけ LLM に聞く
@@ -260,7 +265,11 @@ async function checkPhoto(env, key, avoidPeople = true) {
 async function ratePhoto(env, key, avoidPeople = true) {
   const object = await env.PHOTOS.get(key);
   if (!object) return null;
-  const text = await askHaiku(env, await object.arrayBuffer(), PHOTO_RATE_PROMPT);
+  const text = await askHaiku(env, await object.arrayBuffer(), PHOTO_RATE_PROMPT, {
+    model: env.RATE_MODEL || RATE_MODEL,
+    timeoutMs: RATE_TIMEOUT_MS,
+    maxTokens: RATE_MAX_TOKENS,
+  });
   const rating = parsePhotoRating(text, avoidPeople);
   // 読めなかった理由を後で調べられるよう、答えの頭を残す (気分が読めなかったときも)
   if (rating === null || rating.mood === null) console.log("rate", key, rating === null ? "unreadable" : "mood-null", JSON.stringify(String(text).slice(0, 300)));
@@ -268,14 +277,14 @@ async function ratePhoto(env, key, avoidPeople = true) {
 }
 
 // 画像と質問を Haiku に送り、答えの文字列を返す。キーがない・拒否・エラーなら null
-async function askHaiku(env, body, prompt) {
+async function askHaiku(env, body, prompt, { model = VISION_MODEL, timeoutMs = VISION_TIMEOUT_MS, maxTokens = 1024 } = {}) {
   if (!env.ANTHROPIC_API_KEY) return null;
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: VISION_TIMEOUT_MS, maxRetries: 0 });
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: timeoutMs, maxRetries: 0 });
   const data = btoa(Array.from(new Uint8Array(body), (c) => String.fromCharCode(c)).join(""));
   try {
     const msg = await client.messages.create({
-      model: VISION_MODEL,
-      max_tokens: 1024,
+      model,
+      max_tokens: maxTokens,
       output_config: { effort: "low" },
       messages: [
         {
@@ -684,7 +693,7 @@ async function sendOwnerReport(env, now = new Date(), range = null, dry = false)
     DIGEST_PHOTO_COUNT,
     false,
   );
-  if (dry) return { dry: true, photos: objects.length, picked: picks.map((o) => o.key.slice("photos/".length)), checked };
+  if (dry) return { dry: true, model: env.RATE_MODEL || RATE_MODEL, photos: objects.length, picked: picks.map((o) => o.key.slice("photos/".length)), checked };
   if (picks.length === 0) {
     const last = objects.map((o) => o.key).sort().pop();
     const text = last
