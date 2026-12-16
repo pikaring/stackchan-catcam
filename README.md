@@ -37,7 +37,7 @@ Stack-chan --HTTPS POST--> Cloudflare Worker --> R2 (写真保存)
 - 首の向きを決める2つ目の判定: 物体検出は柵越しや影の猫を見落とすので、30分ごと・探索・中央合わせの写真で物体検出のスコアが 0.3 未満なら、
   Claude Haiku（`claude-haiku-5-5`、Anthropic API）に猫の有無と位置を聞き、猫ありなら `aim`=0.5 と位置（`aimCx` / `aimCy`）をファームに返す。
   ファームは首の向きにだけ `aim` を使う。見間違いもあるので、LINE の写真選びには物体検出の `cat` だけを使う。
-  答えは R2 のメタデータ（`vision`: cat / none、位置は `vx` / `vy`）に残す。動体検知の写真には使わない。
+  答えは R2 のメタデータ（`vision`: cat / none、位置は `vx` / `vy`）に残す。動体検知の写真にも聞く（2026-12-16 から。1日に最大150枚、Haiku で月に1ドル未満）。
   2026-10-27 に今日の写真13枚で試すと、ケージ上段の柵越しの猫を位置まで当てた（誤検知の疑い2枚、大きくぶれた至近の猫1枚を見落とし）。
   料金は1枚約 $0.00015（1日100枚で月 $0.4 ほど）。Max などのサブスクリプションとは別に API の料金がかかる。
   Workers AI の LLM（Mistral Small 3.1、Llama 4 Scout）は猫のいない写真にも猫ありと答え、位置もプロンプトの例を写すだけだったので使わない。
@@ -156,9 +156,9 @@ pio device monitor
 
 - 夜間停止の時間 → `QUIET_START_HOUR` / `QUIET_END_HOUR`。送信時刻は `worker/wrangler.toml` の `crons`（UTC）
 - 猫探し・中央合わせ → `SEARCH_POSITIONS`（見て回る向き）、`CAT_HINT_SCORE`、`CAMERA_HFOV_DEG`（水平画角、仮に60°）、`CAMERA_VFOV_DEG`（垂直画角、仮に45°）、`CENTER_DEADBAND`、`MAX_AIM_STEPS`、`MAX_CENTER_YAW`、`MAX_PITCH`、`MOVE_SPEED`。止めるなら `ENABLE_CENTERING = false`
-- 写真の読み取り（猫の確認・気分・今していること）のモデル → `worker/src/index.js` の `RATE_MODEL`（既定は `claude-opus-5-5`、2026-12-16 から）。Workers の変数 `RATE_MODEL`（例: `claude-sonnet-5-5`）でも替えられる。
-  1日に多くても50回ほど（18:05 に最大12回、6:00 と 12:00 の持ち主向けに最大20回ずつ）なので、Opus 5.5 でも月数ドルから十数ドルほど。Opus 5.5 は思考を切れないため、`effort: "low"` にして、`max_tokens` は 2048 にしている。
-  首の向きを決める判定（`VISION_MODEL`）は、写真のたびに聞いて回数が多いので、`claude-haiku-5-5` のまま。
+- 写真の読み取り（猫の確認・気分・今していること）のモデル → `worker/src/index.js` の `RATE_MODEL`（既定は `claude-sonnet-5-5`、2026-12-16 から）。Workers の変数 `RATE_MODEL`（例: `claude-opus-5-5`）でも替えられる。
+  1日に多くても50回ほど（18:05 に最大12回、6:00 と 12:00 の持ち主向けに最大20回ずつ）なので、Sonnet 5.5 で月に最大 7 ドルほど（Opus 5.5 なら最大 15 ドルほど）。思考は切れないため、`effort: "low"` にして、`max_tokens` は 2048 にしている。
+  首の向きを決める判定と、写真に付ける猫の有無（`vision`）は、回数が多いので `claude-haiku-5-5`（`VISION_MODEL`）。
 - 猫の判定が厳しい/甘い → `worker/src/index.js` の `CAT_SCORE_THRESHOLD`（既定 0.6）
 - 猫が動いても反応しない → `CELL_DIFF_THRESHOLD` か `MOTION_RATIO` を下げる
 - 日差しや影で撮りすぎる → 上げる、または `MOTION_COOLDOWN_MS` を延ばす

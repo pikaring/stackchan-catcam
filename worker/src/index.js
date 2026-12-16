@@ -13,13 +13,14 @@ const PERSON_SCORE_THRESHOLD = 0.6;
 // 見間違いもあるので LINE の写真選びには使わず、首を向ける (aim) だけに使う。
 // Workers AI の LLM (Mistral / Llama 4 Scout) は猫のいない写真にも猫ありと答え、位置も当たらなかった (2026-10-27)
 const VISION_MODEL = "claude-haiku-5-5"; // 首の向きを決める判定 (写真のたびに聞くので、安いモデル)
-// 写真選び・気分・今していることの読み取り (1日に多くても50回ほど) は、読み取りの質を上げるため大きいモデルにする (2026-12-16)。
-// Workers の変数 RATE_MODEL で替えられる (例: claude-sonnet-5-5)。Opus 5.5 は思考を切れないので、effort を low にして使う
-const RATE_MODEL = "claude-opus-5-5";
+// 写真選び・気分・今していることの読み取り (1日に多くても50回ほど) は、読み取りの質を上げるため Sonnet 5.5 にする (2026-12-16)。
+// Workers の変数 RATE_MODEL で替えられる (例: claude-opus-5-5)。思考は切らず、effort を low にして使う
+const RATE_MODEL = "claude-sonnet-5-5";
 const RATE_TIMEOUT_MS = 40000;
 const RATE_MAX_TOKENS = 2048; // 思考も max_tokens に入るため、JSON の前に切れないよう余裕を持たせる
 const VISION_AIM_SCORE = 0.5; // LLM が猫ありと答えたときに返す aim (ファームの CAT_HINT_SCORE 以上)
-const VISION_KINDS = ["hourly", "search", "center"];  // 動体検知の写真には使わない (回数を抑える)
+// Haiku で猫の有無を聞く写真の種類。動体検知 (motion) にも聞く (2026-12-16)。Haiku は1回あたり 0.0002 ドルほどで、動体検知は1日 150 枚まで
+const VISION_KINDS = ["hourly", "search", "center", "motion"];
 const AIM_HINT_SCORE = 0.3;   // ファームの CAT_HINT_SCORE と揃える。DETR がこれ未満のときだけ LLM に聞く
 const VISION_TIMEOUT_MS = 10000;
 // 例に数値を書くと、そのまま写して返すモデルがあったので書かない
