@@ -88,6 +88,9 @@ const REASONS = {
 };
 const NEUTRAL_COLOR = "#6B7280";
 const UNCLEAR_COLOR = "#9AA0A6";
+// 写りの点 (1〜10) がこれ未満の写真は、猫ありと答えられても送らない。猫が端で切れて、黒いクッションが
+// 画面の中央にある写真 (点は2) が、一枚目に選ばれたため (2026-12-25)
+const MIN_PICK_QUALITY = 3;
 const RATE_CANDIDATES = 12;          // Haiku に点を付けさせる写真の上限 (猫スコアの高い順)
 const RATE_CANDIDATES_PER_HOUR = 2;  // 探す・寄せるで続けて撮った似た写真ばかりが候補にならないよう、1時間ごとの上限
 const DIGEST_MIN_GAP_MIN = 60;       // 送る写真どうしをこの分数以上離す (似た写真が並ばないように)
@@ -455,7 +458,7 @@ function catPhotos(objects, threshold = CAT_SCORE_THRESHOLD, withVision = false)
 
 // 18:05 の写真選び。pickPhotos と同じ区間ごとに、猫スコアの高い順に Haiku に確かめ、
 // 最初に「人なしで猫あり」と答えた写真を選ぶ。聞いた写真がどれも駄目な区間は飛ばす (送る枚数が減る)。
-// どの区間も選べないとき、または Haiku が答えられないときは pickPhotos の結果を使う。
+// Haiku が答えられないときだけ pickPhotos の結果を使う。答えたのに送れる写真がなければ、何も選ばない (写りの点が MIN_PICK_QUALITY 未満の写真も送らない)。
 // check は (key) => true (送ってよい) / false / null (答えられない)。テストで差し替えられるよう引数にしている
 export async function pickCheckedPhotos(objects, check, count = DIGEST_PHOTO_COUNT, avoidPeople = true) {
   const fallback = pickPhotos(objects, count, CAT_SCORE_THRESHOLD, avoidPeople);
@@ -478,8 +481,8 @@ export async function pickCheckedPhotos(objects, check, count = DIGEST_PHOTO_COU
     for (const o of candidates) {
       const result = await check(o.key);
       if (result === null) return fallback; // Haiku が答えられないときは物体検出の結果だけで選ぶ
-      // check は true / false か、気分つきの { ok, mood, confidence } を返す
-      const ok = typeof result === "object" ? result.ok : result;
+      // check は true / false か、気分つきの { ok, quality, mood, confidence } を返す
+      const ok = typeof result === "object" ? result.ok && result.quality >= MIN_PICK_QUALITY : result;
       if (ok) {
         if (typeof result === "object") {
           o.moodResult = { mood: result.mood, confidence: result.confidence, situation: result.situation, reason: result.reason };
@@ -490,8 +493,8 @@ export async function pickCheckedPhotos(objects, check, count = DIGEST_PHOTO_COU
     }
     picks.push(chosen);
   }
-  const kept = picks.filter((o) => o);
-  return kept.length > 0 ? kept : fallback;
+  // Haiku が答えたのに、どの写真も送れないときは、物体検出だけの選び方にはしない (黒いクッションなどの誤検知が並ぶため)
+  return picks.filter((o) => o);
 }
 
 // key (photos/<日付>/HHMMSS-<kind>.jpg) の撮った時刻を分で返す。18:05 は前日分もまたぐので日付も含める
@@ -501,7 +504,7 @@ function minuteOf(key) {
 
 // 18:05 の写真選び (digestRange の24時間分)。猫スコアの高い写真 (1時間に2枚まで、合わせて12枚まで) を Haiku に採点させ、
 // 「人なしで猫あり」の中から点の高い順に、すでに選んだ写真と1時間以上離れたものを count 枚まで選ぶ。
-// 送るときは時間順に並べる。どれも選べないとき、または Haiku が答えられないときは pickPhotos の結果を使う。
+// 送るときは時間順に並べる。Haiku が答えられないときだけ pickPhotos の結果を使う。答えたのに送れる写真がなければ、何も選ばない。
 // rate は (key) => { ok, quality } / null (答えられない)。テストで差し替えられるよう引数にしている
 export async function pickBestPhotos(objects, rate, count = DIGEST_PHOTO_COUNT, avoidPeople = true) {
   const fallback = pickPhotos(objects, count, CAT_SCORE_THRESHOLD, avoidPeople);
@@ -520,7 +523,7 @@ export async function pickBestPhotos(objects, rate, count = DIGEST_PHOTO_COUNT, 
   if (ratings.some((r) => r === null)) return fallback; // Haiku が答えられないときは物体検出の結果だけで選ぶ
   const ranked = candidates
     .map((o, i) => ({ o, ...ratings[i] }))
-    .filter((c) => c.ok)
+    .filter((c) => c.ok && c.quality >= MIN_PICK_QUALITY)
     .sort((a, b) => b.quality - a.quality || catScoreOf(b.o) - catScoreOf(a.o));
   const picks = [];
   for (const { o, mood, confidence, situation, reason } of ranked) {
@@ -531,7 +534,7 @@ export async function pickBestPhotos(objects, rate, count = DIGEST_PHOTO_COUNT, 
     }
   }
   picks.sort((a, b) => (a.key < b.key ? -1 : 1));
-  return picks.length > 0 ? picks : fallback;
+  return picks; // Haiku が答えたのに選べないときも、物体検出だけの選び方にはしない (pickCheckedPhotos と同じ)
 }
 
 function imageBox(url, tapUrl = url) {
